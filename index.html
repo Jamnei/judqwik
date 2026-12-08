@@ -634,6 +634,8 @@ body.fs .zpcourt{max-height:120px}
     // "layout" / "lay out" is never a basketball call here: it is always the recognizer mishearing "layup"
     out2 = out2.replace(/(?<= )(?:lay ?outs?|lay-?outs?|layouts|lay offs?|layoffs?|lay op|layop|lay oop|lay ups|layups)(?= )/g, "layup");
     out2 = out2.replace(/(?<= )(?:rightread|writeread|riteread|rideread|rider|ryder|writer|rr|double r|r and r)(?= )/g, "right read");
+    // "steal" is often heard as the name Steele or the word steel; nobody on these rosters is called Steele, so all of them mean a steal
+    out2 = out2.replace(/(?<= )(?:steele|steeles|steel|steels|steal s|steals|stele|steale|stealed|steeled|stiel|stihl|steall|stole|stol|stoll)(?= )/g, "steal");
     return out2;
   }
 
