@@ -153,6 +153,11 @@ th.grp{background:var(--raise);color:var(--ink)}
 .field{display:flex;flex-direction:column;gap:5px;min-width:0}
 .field input,.field select{width:100%}
 .vrow{display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:8px;align-items:center}
+.mooks{display:flex;flex-direction:column;gap:6px}
+.mookrow{display:grid;grid-template-columns:auto 1fr 1fr auto;gap:6px;align-items:center}
+.mookname{font:700 13px var(--display);letter-spacing:.06em;text-transform:uppercase;border-radius:6px;padding:6px 8px;white-space:nowrap;background:var(--sunk);border:1px solid var(--line)}
+.mookrow input,.mookrow select{min-height:34px;padding:4px 8px;font-size:14px}
+@media (max-width:640px){.mookrow{grid-template-columns:auto 1fr auto}.mookrow .mWho{grid-column:1/-1}}
 .sqgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:2px 18px}
 .sqrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
@@ -473,6 +478,7 @@ body.fs .zpcourt{max-height:120px}
         <tr><td><code>Tarun layup blocked by Ty</code></td><td>Miss for Tarun, block for Ty</td></tr>
         <tr><td><code>Will turnover picked off by Tarun</code></td><td>Live-ball turnover for Will, steal for Tarun</td></tr>
         <tr><td><code>Kai free throw 1 of 2</code></td><td>One make, one miss</td></tr>
+        <tr><td><code>Mook 2 drive make</code> · <code>Blue mook 4 steal</code></td><td>A player without a numbered shirt. Add Mooks and describe the shirt under Edit videos &amp; squads; when you learn who it is, pick the player under “Who is it?” and the stats move over</td></tr>
         <tr><td><code>White, number 10 steal</code></td><td>Jersey numbers work after “number”</td></tr>
       </tbody></table>
     </div>
@@ -1105,8 +1111,28 @@ const cur = () => S.sessions.find(x => x.id === S.cur) || null;
 const W = () => { const s = cur(); return (s && s.shared && s.weights) || S.weights };
 const viewOnly = () => { const s = cur(); return !!(s && s.shared) };
 function blockView() { if (viewOnly()) { toast("This is a shared copy. Save it to your sessions to add or change plays."); return true } return false }
-let index = null;
-function reindex() { index = CallParser.buildIndex(S.roster) }
+let index = null, idxSig = "";
+/* ---------- Mooks: players who show up without a numbered shirt, kept per session ---------- */
+function mooksOf(s) { return (s && Array.isArray(s.mooks)) ? s.mooks : [] }
+// the Heat roster plus this session's Mooks; a Mook is heard as "mook 2" or "mook number 2", never "mook" alone
+function RS(s) { s = s === undefined ? cur() : s; return S.roster.concat(mooksOf(s).map(m => ({ name: m.name, num: "", alias: m.name.toLowerCase().replace(/(\d+)$/, "number $1"), mook: true, desc: m.desc || "" }))) }
+function isMook(n) { return /^Mook \d+$/.test(n || "") }
+function mookDesc(n) { const m = mooksOf(cur()).find(x => x.name === n); return m && m.desc ? m.desc : "" }
+function dispM(n) { const d = isMook(n) ? mookDesc(n) : ""; return d ? n + " · " + d : n }
+function nextMook(s) { let k = 1; const used = new Set(mooksOf(s).map(m => +m.name.replace(/\D/g, ""))); while (used.has(k)) k++; return k }
+function getIndex() { const sig = JSON.stringify(S.roster) + "|" + mooksOf(cur()).map(m => m.name).join(","); if (!index || sig !== idxSig) { idxSig = sig; index = CallParser.buildIndex(RS()) } return index }
+function reindex() { index = null; idxSig = "" }
+// "mook 4 steal" with no Mook 4 yet adds one to this session (its squad comes from the call, "blue mook 4")
+function autoAddMooks(text) {
+  const s = cur(); if (!s || s.shared) return [];
+  const t = CallParser.normalize(text).trim().split(/\s+/), added = [];
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] !== "mook") continue; let j = i + 1; if (t[j] === "number") j++;
+    const n = t[j]; if (!/^\d{1,2}$/.test(n || "") || mooksOf(s).some(m => m.name === "Mook " + n)) continue;
+    s.mooks = mooksOf(s).concat({ id: uid("m"), name: "Mook " + n, desc: "" }); added.push("Mook " + n);
+  }
+  return added;
+}
 reindex();
 
 /* ---------- toast ---------- */
@@ -1295,7 +1321,7 @@ if (!SR) { $("micBtn").title = "Voice needs Chrome or Edge on a computer"; $("mi
 
 /* ===================== CALLS ===================== */
 let typedStart = null, lastBatch = null, pendingWho = null;
-function ctx() { const s = cur(); return { index, roster: S.roster, squads: s && s.type === "Scrimmage" ? S.squads : [] } }
+function ctx() { const s = cur(); return { index: getIndex(), roster: RS(), squads: s && s.type === "Scrimmage" ? S.squads : [] } }
 let perEditId = null;
 function openPerEdit(id) {
   const s = cur(); if (!s || viewOnly()) return; const p = s.plays.find(x => x.id === id); if (!p) return; perEditId = id;
@@ -1346,6 +1372,8 @@ function handleCall(text, t0, source) {
     else if (c.cmd === "period") { s.period = c.p; if (/^C\d/.test(c.p)) s.pset = "C"; else if (/^(Q\d|OT)$/.test(c.p)) s.pset = "Q"; save(); renderCall(); toast("Period: " + (PLAB[c.p] || c.p)) }
     return;
   }
+  const addedM = autoAddMooks(text);
+  if (addedM.length) toast("Added " + addedM.join(", ") + " to this session. Describe the shirt under Edit videos & squads.");
   let plays = CallParser.parseCall(text, ctx());
   // a breath with only a name ("Kai Bohmert") waits a few seconds for the play that follows ("live ball turnover, picked off")
   const fresh = pendingWho && Date.now() - pendingWho.at < 9000;
@@ -1391,7 +1419,7 @@ function itemTag(it, showName = true) {
   if (it.k === "TO") { if (it.toType) extra.push(it.toType); if (it.ball) extra.push(it.ball) }
   return `<span class="tag ${KCLS[it.k] || ""}">${tier}${showName ? `<span class="pn">${esc(it.p ? short(it.p) : "?")}</span>` : ""}<span class="st">${esc(KNAME[it.k] || it.k)}${extra.length ? " · " + esc(extra.join(" · ")) : ""}</span></span>`;
 }
-function short(n) { const p = n.replace(/\(.*?\)/g, "").trim().split(/\s+/); return p.length > 1 ? p[0] + " " + p[p.length - 1][0] + "." : n }
+function short(n) { if (isMook(n)) return n; const p = n.replace(/\(.*?\)/g, "").trim().split(/\s+/); return p.length > 1 ? p[0] + " " + p[p.length - 1][0] + "." : n }
 function showResult(made, text) {
   const el = $("lastResult");
   if (!made) { el.innerHTML = `<div class="result"><span class="warn">No stat heard in “${esc(text)}”.</span><span class="small">Say the player and what happened, for example “Tarun steal” or “Ty three make”. See How to call.</span></div>`; return }
@@ -1434,7 +1462,7 @@ function renderPBP() {
         ${(() => { const s0 = cur(); if (!s0 || s0.type !== "Scrimmage" || viewOnly() || p.squad) return ""; const need = [...new Set(p.items.map(i => i.p).filter(n => n && !(s0.squadOf || {})[n]))]; return need.map(n => `<div class="row" style="gap:4px"><span class="warn" style="font-size:12px">${esc(short(n))} has no squad:</span>${S.squads.map(q => `<button class="chip" style="min-height:26px;padding:2px 8px;font-size:12px" data-act="set-squad" data-p="${esc(n)}" data-q="${esc(q)}"><span class="sw" style="background:${sqColor(q)}"></span> ${esc(q)}</button>`).join("")}</div>`).join("") })()}
         ${viewOnly() ? "" : p.items.map((i, ix) => i.k !== "TO" || (i.toType && i.ball) ? "" : `<div class="row" style="gap:4px">${!i.toType ? `<span class="warn" style="font-size:12px">Turnover type:</span>${["Passing", "Handling", "Violation", "Rushed"].map(t => `<button class="chip" style="min-height:26px;padding:2px 8px;font-size:12px" data-act="to-set" data-id="${p.id}" data-i="${ix}" data-f="toType" data-v="${t}">${t}</button>`).join("")}` : ""}${!i.ball ? `<span class="warn" style="font-size:12px">${i.toType ? "Ball:" : "·"}</span>${["Live", "Dead"].map(t => `<button class="chip" style="min-height:26px;padding:2px 8px;font-size:12px" data-act="to-set" data-id="${p.id}" data-i="${ix}" data-f="ball" data-v="${t}">${t}</button>`).join("")}` : ""}</div>`).join("")}
         ${viewOnly() ? "" : p.items.map((i, ix) => /^[23][MX]$/.test(i.k) ? `<div class="row" style="gap:4px"><span class="small" style="font-size:12px">Zone</span><select class="zsel" data-act="zone-set" data-id="${p.id}" data-i="${ix}" title="Dean Oliver shot zone"><option value="">–</option>${ZORDER.map(z => `<option value="${z}" ${i.zone === z ? "selected" : ""}>${z} · ${ZONES[z]}</option>`).join("")}</select></div>` : "").join("")}
-        ${unresolved && !viewOnly() ? `<div class="row"><span class="small">Give it to</span><select data-act="assign" data-id="${p.id}"><option value="">Choose player</option>${S.roster.filter(r => r.name).map(r => `<option>${esc(r.name)}</option>`).join("")}</select></div>` : ""}
+        ${unresolved && !viewOnly() ? `<div class="row"><span class="small">Give it to</span><select data-act="assign" data-id="${p.id}"><option value="">Choose player</option>${RS().filter(r => r.name).map(r => `<option>${esc(r.name)}</option>`).join("")}</select></div>` : ""}
         <div class="tx">“${esc(p.text)}”${p.tlEdited ? ` <span class="warn" style="font-size:12px;font-style:normal">· corrected on the timeline</span>` : ""}</div></div>
       <div class="acts" ${viewOnly() ? "hidden" : ""}><button class="ib" data-act="edit" data-id="${p.id}" title="Edit">Edit</button><button class="ib ${armed === p.id ? "armed" : ""}" data-act="del" data-id="${p.id}" title="Delete">${armed === p.id ? "Delete" : "✕"}</button></div>
     </div>`;
@@ -1502,7 +1530,7 @@ function tallies() {
     addItem(tot, it);
     if (q) addItem(sq[q] = sq[q] || blank(), it);
   }
-  const order = S.roster.map(r => r.name);
+  const order = RS().map(r => r.name);
   const names = Object.keys(by).sort((a, b) => { const ia = order.indexOf(a), ib = order.indexOf(b); return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib) });
   return { rows: names.map(n => ({ name: n, sq: by[n].sq, L: finish(by[n].L) })), sq: Object.entries(sq).map(([k, L]) => ({ name: k, L: finish(L) })), tot: finish(tot) };
 }
@@ -1756,7 +1784,7 @@ function renderTally() {
     const cols = COLS[key], fs = CLIPF[key];
     const rowCells = (L, whoAttr) => cols.map((c, ci) => cell(c[1](L), c[2], fs[ci] ? `data-clip="${key}:${ci}" ${whoAttr}` : "")).join("");
     let h = `<thead><tr><th class="l">Player</th>${scr ? "<th>Squad</th>" : ""}${cols.map(c => `<th>${esc(c[0])}</th>`).join("")}</tr></thead><tbody>`;
-    h += T.rows.length ? T.rows.map(r => `<tr><td class="l ${r.L.n ? "clip" : ""}" data-clip="${key}:all" ${who("p", r.name)} title="List ${esc(r.name)}'s plays">${esc(r.name)}</td>${scr ? `<td>${r.sq ? `<span class="sw" style="background:${sqColor(r.sq)}"></span>` : ""}</td>` : ""}${rowCells(r.L, who("p", r.name))}</tr>`).join("")
+    h += T.rows.length ? T.rows.map(r => `<tr><td class="l ${r.L.n ? "clip" : ""}" data-clip="${key}:all" ${who("p", r.name)} title="List ${esc(r.name)}'s plays">${esc(dispM(r.name))}</td>${scr ? `<td>${r.sq ? `<span class="sw" style="background:${sqColor(r.sq)}"></span>` : ""}</td>` : ""}${rowCells(r.L, who("p", r.name))}</tr>`).join("")
       : `<tr><td class="l" colspan="${cols.length + 2}" style="color:var(--muted);font-weight:500">No plays yet${sqFilter !== "All" ? " for " + esc(sqFilter) : ""}.</td></tr>`;
     if (scr && sqFilter === "All") h += T.sq.map(q => `<tr class="sq"><td class="l">${esc(q.name)} total</td><td><span class="sw" style="background:${sqColor(q.name)}"></span></td>${rowCells(q.L, who("q", q.name))}</tr>`).join("");
     h += `<tr class="tot"><td class="l">${scr && sqFilter !== "All" ? esc(sqFilter) + " total" : "Session total"}</td>${scr ? "<td></td>" : ""}${rowCells(T.tot, sqFilter !== "All" ? who("q", sqFilter) : who("a"))}</tr></tbody>`;
@@ -1889,8 +1917,16 @@ function renderForm() {
     <div><button class="btn" data-act="add-vid">Add a link</button></div>
     <span class="small">One full-game video, separate halves or quarters, or a short segment. Times are counted from the start of each video.</span>
   </div>
+  <div class="field mooks"><div class="row between"><span class="label">Mooks · players without a numbered shirt</span><button class="btn ghost" data-act="mook-add" style="min-height:32px">Add a Mook</button></div>
+    ${mooksOf(d).map(m => { const q = (d.squadOf || {})[m.name] || ""; return `<div class="mookrow">
+      <span class="mookname" style="${q ? `background:${sqColor(q)};color:${String(q).toLowerCase() === "white" ? "#14181C" : "#fff"}` : ""}">${esc(m.name)}</span>
+      <input class="mDesc" data-id="${esc(m.id)}" value="${esc(m.desc || "")}" placeholder="What to look for: blue, grey tee underneath">
+      <select class="mWho" data-id="${esc(m.id)}"><option value="">Who is it? Not known yet</option>${S.roster.filter(r => r.name).map(r => `<option ${m.who === r.name ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>
+      <button class="ib" data-act="mook-del" data-id="${esc(m.id)}" title="Remove this Mook (only if it has no plays)">✕</button></div>` }).join("") || `<span class="small">None. Add one for each player who shows up without a number and describe the shirt, then call them “Mook 1”, “Mook 2”… Saying “Blue mook 4” in a call also adds one.</span>`}
+    ${mooksOf(d).length ? `<span class="small">${d.type === "Scrimmage" ? "Put each Mook on a squad below. " : ""}When someone knows who a Mook is, pick the player under “Who is it?” and save: every one of the Mook's plays moves to that player and adds to their stats for this session.</span>` : ""}
+  </div>
   ${d.type === "Scrimmage" ? `<div class="field"><span class="label">Squads</span><span class="small">Put each player on a squad. Saying the player's name in a call is then enough.</span>
-    <div class="sqgrid">${S.roster.filter(r => r.name).map(r => { const q = (d.squadOf || {})[r.name] || ""; return `<div class="sqrow"><span>${esc(r.name)}</span><div class="seg">${S.squads.map(sq => `<button data-act="sq" data-p="${esc(r.name)}" data-q="${esc(sq)}" aria-pressed="${q === sq}"><span class="sw" style="background:${sqColor(sq)}"></span> ${esc(sq)}</button>`).join("")}<button data-act="sq" data-p="${esc(r.name)}" data-q="" aria-pressed="${!q}">Out</button></div></div>` }).join("")}</div></div>` : ""}
+    <div class="sqgrid">${S.roster.filter(r => r.name).concat(mooksOf(d)).map(r => { const q = (d.squadOf || {})[r.name] || ""; return `<div class="sqrow"><span>${esc(r.name)}</span><div class="seg">${S.squads.map(sq => `<button data-act="sq" data-p="${esc(r.name)}" data-q="${esc(sq)}" aria-pressed="${q === sq}"><span class="sw" style="background:${sqColor(sq)}"></span> ${esc(sq)}</button>`).join("")}<button data-act="sq" data-p="${esc(r.name)}" data-q="" aria-pressed="${!q}">Out</button></div></div>` }).join("")}</div></div>` : ""}
   <div class="row"><button class="btn primary" data-act="save-form">${d._new ? "Create and start calling" : "Save changes"}</button>${d._new ? "" : `<span class="small">Changing a video's label to a quarter, half or clip moves its plays to that period.</span>`}</div>`;
 }
 function pullForm() {
@@ -1898,6 +1934,7 @@ function pullForm() {
   d.name = $("fName").value; d.date = $("fDate").value; d.type = $("fType").value; d.opponent = $("fOpp").value;
   document.querySelectorAll(".vLab").forEach(el => d.videos[+el.dataset.vi].label = el.value);
   document.querySelectorAll(".vUrl").forEach(el => d.videos[+el.dataset.vi].url = el.value.trim());
+  for (const m of mooksOf(d)) { const di = document.querySelector(`.mDesc[data-id="${m.id}"]`), wi = document.querySelector(`.mWho[data-id="${m.id}"]`); if (di) m.desc = di.value.trim(); if (wi) m.who = wi.value }
 }
 function newSession() { formDraft = { _new: true, id: uid("s"), name: "", date: todayISO(), type: "Game", opponent: "", videos: [{ id: uid("v"), label: "Full game", url: "" }], squadOf: {}, plays: [] }; view = "sessions"; renderAll(); setTimeout(() => $("fName") && $("fName").focus(), 30) }
 function saveForm() {
@@ -1929,6 +1966,17 @@ function saveForm() {
     if (orphan) msg += ` ${orphan} play${orphan === 1 ? " was" : "s were"} called on a video you removed; ${orphan === 1 ? "it keeps its" : "they keep their"} stats but lose the replay link.`;
     S.sessions[i] = Object.assign(live, d);
   }
+  // identified Mooks: their plays become that player's plays
+  const sv = S.sessions.find(x => x.id === d.id); const named = [];
+  for (const m of mooksOf(sv).slice()) {
+    if (!m.who) continue; const who = m.who; let n = 0;
+    for (const p of sv.plays) for (const it of p.items) if (it.p === m.name) { it.p = who; n++ }
+    sv.squadOf = sv.squadOf || {}; if (sv.squadOf[m.name] && !sv.squadOf[who]) sv.squadOf[who] = sv.squadOf[m.name]; delete sv.squadOf[m.name];
+    sv.mooks = mooksOf(sv).filter(x => x !== m); named.push(`${m.name} is ${who} (${n} stat${n === 1 ? "" : "s"} moved)`);
+  }
+  for (const m of mooksOf(sv)) delete m.who;
+  if (named.length) msg = named.join(". ") + ".";
+  reindex();
   S.cur = d.id; formDraft = null; save();
   if (isNew || back) { view = "call"; renderAll(); showVideo(currentVideo()); toast(isNew ? "Session ready. Start calling." : msg) } else { renderAll(); showVideo(currentVideo()); toast(msg) }
 }
@@ -1982,12 +2030,12 @@ function sample() {
 /* ===================== SHARING ===================== */
 function packSession(x) {
   return { name: x.name, date: x.date, type: x.type, opponent: x.opponent || "", period: x.period || "Q1", pset: x.pset || undefined,
-    videos: (x.videos || []).map(v => ({ id: v.id, label: v.label, url: v.url })), squadOf: x.squadOf || {},
+    videos: (x.videos || []).map(v => ({ id: v.id, label: v.label, url: v.url })), squadOf: x.squadOf || {}, mooks: mooksOf(x).length ? mooksOf(x).map(m => ({ id: m.id, name: m.name, desc: m.desc || "" })) : undefined,
     plays: x.plays.slice().sort((a, b) => a.ts - b.ts).map(p => [p.t, p.period || "", p.vid || "", p.squad || "", p.text || "", p.items.map(i => { const o = { k: i.k }; for (const f of ["p", "tier", "stype", "zone", "toType", "ball", "detail"]) if (i[f]) o[f] = i[f]; return o })]) };
 }
 function unpackSession(o, extra) {
   const base = Date.now();
-  return Object.assign({ id: uid("s"), name: String(o.name || "Shared session"), date: String(o.date || ""), type: o.type === "Scrimmage" ? "Scrimmage" : "Game", opponent: String(o.opponent || ""), period: o.period || "Q1", pset: o.pset === "C" ? "C" : o.pset === "Q" ? "Q" : undefined,
+  return Object.assign({ id: uid("s"), name: String(o.name || "Shared session"), date: String(o.date || ""), type: o.type === "Scrimmage" ? "Scrimmage" : "Game", opponent: String(o.opponent || ""), mooks: Array.isArray(o.mooks) ? o.mooks.filter(m => m && /^Mook \d+$/.test(m.name)).map(m => ({ id: String(m.id || uid("m")), name: m.name, desc: String(m.desc || "") })) : [], period: o.period || "Q1", pset: o.pset === "C" ? "C" : o.pset === "Q" ? "Q" : undefined,
     videos: Array.isArray(o.videos) ? o.videos.filter(v => v && ytId(v.url)).map(v => ({ id: String(v.id || uid("v")), label: VLABELS.includes(v.label) ? v.label : "Segment", url: String(v.url) })) : [],
     squadOf: (o.squadOf && typeof o.squadOf === "object") ? o.squadOf : {},
     plays: (Array.isArray(o.plays) ? o.plays : []).map((a, i) => ({ id: uid("p"), t: +a[0] || 0, period: String(a[1] || ""), vid: a[2] || null, squad: a[3] || null, text: String(a[4] || ""),
@@ -2100,6 +2148,7 @@ function mergeImport(targetId) {
   const pi = pendingImport; pendingImport = null; $("mergeModal").hidden = true; if (!pi) return;
   const t = S.sessions.find(q => q.id === targetId); if (!t) return;
   offerWeights(pi.w); const x = unpackSession(pi.o);
+  for (const m of mooksOf(x)) if (!mooksOf(t).some(q => q.name === m.name)) t.mooks = mooksOf(t).concat(m);
   // keep incoming videos (new ids) and plays; plays without a video stay unlinked until a video is added
   const idMap = {};
   for (const v of x.videos) { const nv = Object.assign({}, v, { id: uid("v") }); idMap[v.id] = nv.id; t.videos = (t.videos || []).concat(nv) }
@@ -2193,7 +2242,7 @@ const TL_SHORT = { "2M":"2PT","3M":"3PT","FM":"FT","2X":"2PT","3X":"3PT","FX":"F
 const TL_CLS = { "2M":"made","3M":"made","FM":"made","2X":"miss","3X":"miss","FX":"miss","TO":"to","AS":"ast","DR":"dr","PF":"pf" };
 function tlInitials() {
   // initials for every roster player; where two share them (Ty Lockwood, Tylen Lewis) add letters of the first name until they differ
-  const names = S.roster.map(r => r.name).filter(Boolean);
+  const names = RS().map(r => r.name).filter(Boolean);
   const parts = n => n.replace(/\(.*?\)/g, "").trim().split(/\s+/);
   const mk = (n, k) => { const p = parts(n); return p.length > 1 ? p[0].slice(0, k) + p[p.length - 1][0] : p[0].slice(0, k + 1) };
   const out = {};
@@ -2202,6 +2251,7 @@ function tlInitials() {
     while (k < 6 && names.some(o => o !== n && mk(o, k) === v)) { k++; v = mk(n, k) }
     out[n] = v.length > 1 ? v[0].toUpperCase() + v.slice(1, -1) + v.slice(-1).toUpperCase() : v.toUpperCase();
   }
+  for (const r of RS()) if (r.mook) out[r.name] = "M" + r.name.replace(/\D/g, "");
   return out;
 }
 function tlTeam(p, it) {
@@ -2466,7 +2516,7 @@ function tlOpenMenu(ev, mk) {
   if (typeof viewOnly === "function" && viewOnly()) { toast("This is a shared view. Open your own copy to edit plays."); return }
   const ix = +mk.dataset.i; const it = p.items[ix]; if (!it) return;
   TL.ed = { id: p.id, ix, t: p.t, del: false };
-  const names = S.roster.map(r => r.name).filter(Boolean); if (it.p && !names.includes(it.p)) names.unshift(it.p);
+  const names = RS().map(r => r.name).filter(Boolean); if (it.p && !names.includes(it.p)) names.unshift(it.p);
   const codes = Object.keys(KNAME);
   const scrim = s.type === "Scrimmage";
   const m = document.createElement("div"); m.className = "tledit"; m.id = "tlMenu";
@@ -2651,6 +2701,11 @@ document.addEventListener("click", e => {
     case "cancel-form": { const back = formDraft && formDraft._back; formDraft = null; if (back) { view = "call"; renderAll() } else renderSessions(); break }
     case "add-vid": pullForm(); formDraft.videos.push({ id: uid("v"), label: formDraft.videos.length ? "Q" + Math.min(4, formDraft.videos.length + 1) : "Full game", url: "" }); renderForm(); break;
     case "del-vid": pullForm(); formDraft.videos.splice(+el.dataset.vi, 1); renderForm(); break;
+    case "mook-add": { pullForm(); formDraft.mooks = mooksOf(formDraft).concat({ id: uid("m"), name: "Mook " + nextMook(formDraft), desc: "" }); renderForm(); const ins = document.querySelectorAll(".mDesc"); if (ins.length) ins[ins.length - 1].focus(); break }
+    case "mook-del": { pullForm(); const m = mooksOf(formDraft).find(x => x.id === el.dataset.id); if (!m) break; const live = S.sessions.find(x => x.id === formDraft.id);
+      const n = live ? live.plays.reduce((a, p) => a + p.items.filter(it => it.p === m.name).length, 0) : 0;
+      if (n) { toast(`${m.name} has ${n} stat${n > 1 ? "s" : ""}. Pick who it is under “Who is it?” to move them, or delete those plays first.`); break }
+      formDraft.mooks = mooksOf(formDraft).filter(x => x !== m); if (formDraft.squadOf) delete formDraft.squadOf[m.name]; renderForm(); break }
     case "sq": pullForm(); formDraft.squadOf = formDraft.squadOf || {}; if (el.dataset.q) formDraft.squadOf[el.dataset.p] = el.dataset.q; else delete formDraft.squadOf[el.dataset.p]; renderForm(); break;
     case "save-form": saveForm(); break;
     case "add-player": pullRoster(); S.roster.push({ name: "", num: "", alias: "" }); renderSetup(); const ins = document.querySelectorAll(".rName"); ins[ins.length - 1].focus(); break;
@@ -2736,7 +2791,7 @@ async function writeBook(s) {
       stype: sh ? (it.stype || "Type not said") : "", tier: sh ? (it.tier || "Not graded") : "", zone: sh ? (it.zone || "No zone") : "", totype: it.k === "TO" ? (it.toType || "Not said") : "", ball: it.k === "TO" ? (it.ball || "Not said") : "",
       detail: it.detail || "", video: vlab[p.vid] || (p.vid === "local" ? "File" : ""), text: p.text || "" });
   }));
-  const order = S.roster.map(r => r.name);
+  const order = RS().map(r => r.name);
   const players = [...new Set(items.map(i => i.p).filter(Boolean))].sort((a, b) => ((order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999)) || a.localeCompare(b));
   const sqOf = n => scr ? ((s.squadOf || {})[n] || (items.find(i => i.p === n && i.squad) || {}).squad || "") : "";
   const pers = POR.map(p => PLAB[p] || p).filter(l => items.some(i => i.per === l));
