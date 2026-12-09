@@ -1121,6 +1121,12 @@ function load() {
     for (const r of s.roster) { const k = KNOWN[r.name]; if (!k) continue; const have = String(r.alias || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean); const add = k.split(",").map(x => x.trim()).filter(x => !have.includes(x.toLowerCase())); if (add.length) r.alias = [r.alias, add.join(", ")].filter(Boolean).join(", ") }
     s.aliasV1 = true;
   }
+  // one-time: Gudmund is usually said "GOD-mund"
+  if (!s.aliasV2) {
+    const add2 = { "gudmund": "god mund, godmund, god mond, godmond, god mun, god mind, god munde, gud mund, gudmond, good mund, goodmund, got mund, gottmund" };
+    for (const r of s.roster) { const k = add2[String(r.name || "").split(" ")[0].toLowerCase()]; if (!k) continue; const have = String(r.alias || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean); const add = k.split(",").map(x => x.trim()).filter(x => !have.includes(x.toLowerCase())); if (add.length) r.alias = [r.alias, add.join(", ")].filter(Boolean).join(", ") }
+    s.aliasV2 = true;
+  }
   if (!s.sessions.some(x => x.id === s.cur)) s.cur = s.sessions[0] ? s.sessions[0].id : null;
   return s;
 }
