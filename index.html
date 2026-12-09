@@ -434,7 +434,7 @@ body.fs .zpcourt{max-height:120px}
     <div style="display:flex;flex-direction:column;gap:14px">
       <div class="card">
         <h3 style="margin:0;font:700 19px var(--display);letter-spacing:.05em;text-transform:uppercase">HVP points</h3>
-        <p class="note" style="margin:0">These values are used on screen and written to the Scoring Key in every Book. A change saves as soon as you leave the box. Steals, blocks and offensive rebounds earn their points automatically.</p>
+        <p class="note" style="margin:0">Set by the session's date and the same in every browser: sessions from Nov 10, 2026 (Nov 10, 16, 24, Dec 7 and onward) use Coach Pottinger's revised values; earlier sessions keep the original values. They are used on screen, in share links and session files, and on the Scoring Key in every Book. Steals, blocks and offensive rebounds earn their points automatically.</p>
         <div class="form" id="weightsF"></div>
       </div>
       <div class="card">
@@ -1090,6 +1090,13 @@ const todayISO = () => { const d = new Date(); return d.getFullYear() + "-" + St
 
 const ROSTER0 = ["Keane Marshall","Ariel Tsaiger","DJ Roberts","Jimmy Zaborniak","Joseph Thompson","Enrique Garcia","Faisal Shawwa","Michael Adarkwah Nti","Isaak Moore","Cole Koop","Gudmund Roething","Lamine Conde","Anthony Brady","Will Zylyk","Tarun Saroya","Simon Reid","Julian Malfair","Toby Adiese","Ty Lockwood","Larry Shyakasiga","Mathias Schertzer","Wisdom Sunday","Tylen Lewis","Mason Clerke","Dom Zaino","Parker Fleming","Kai Bohmert","Victor (VJ) Phillips"];
 const W0 = { steal: 3, charge: 3, tip: 1, pursuit: 2, you: 1, block: 1, wallup: 1, p6: 3, orebx: 3, pt: 2, rr: 1, up: 1, factor: 1 / 3 };
+// HVP values are fixed by session date, not by browser: Coach Pottinger's revision covers every session from Nov 10, 2026
+// (Nov 10, 16, 24, Dec 7 and onward); earlier sessions keep the original values they were scored with.
+const W_CUT = "2026-11-10";
+const W_REV = Object.freeze({ steal: 1, charge: 3, tip: 2, pursuit: 2, you: 2, block: 1, wallup: 1, p6: 3, orebx: 3, pt: 2, rr: 1, up: 1, factor: 1 / 3 });
+const W_OLD = Object.freeze(Object.assign({}, W0));
+function revisedHVP(s) { return !s || !s.date || String(s.date) >= W_CUT }
+function weightsFor(s) { return revisedHVP(s) ? W_REV : W_OLD }
 const WLAB = [["steal","Steal (auto)"],["charge","Charge"],["tip","Tip / deflection"],["pursuit","Ball pursuit"],["you","YOU"],["block","Block (auto)"],["wallup","WallUp"],["p6","Paint touch in 6"],["orebx","Offensive rebound (auto)"],["pt","Paint touch"],["rr","Right read"],["up","Upcycle"],["factor","HVP adjustment factor"]];
 const PERIODS = ["Q1","Q2","Q3","Q4","OT"];
 const PLAB = { Q1: "1st qtr", Q2: "2nd qtr", Q3: "3rd qtr", Q4: "4th qtr", OT: "OT", H1: "1st half", H2: "2nd half", C1: "Clip 1", C2: "Clip 2", C3: "Clip 3", C4: "Clip 4", C5: "Clip 5", C6: "Clip 6" };
@@ -1147,7 +1154,7 @@ window.addEventListener("storage", e => {
   reindex(); renderAll();
 });
 const cur = () => S.sessions.find(x => x.id === S.cur) || null;
-const W = () => { const s = cur(); return (s && s.shared && s.weights) || S.weights };
+const W = () => weightsFor(cur());
 const viewOnly = () => { const s = cur(); return !!(s && s.shared) };
 function blockView() { if (viewOnly()) { toast("This is a shared copy. Save it to your sessions to add or change plays."); return true } return false }
 let index = null, idxSig = "";
@@ -2051,7 +2058,9 @@ function saveForm() {
 function renderSetup() {
   $("rosterT").innerHTML = `<thead><tr><th>#</th><th class="l">Player</th><th class="l">Spoken names</th><th></th></tr></thead><tbody>` +
     S.roster.map((r, i) => `<tr><td style="width:60px"><input class="rNum" data-i="${i}" value="${esc(r.num)}" inputmode="numeric"></td><td><input class="rName" data-i="${i}" value="${esc(r.name)}"></td><td><input class="rAlias" data-i="${i}" value="${esc(r.alias)}" placeholder="optional"></td><td><button class="ib" data-act="del-player" data-i="${i}" title="Remove">✕</button></td></tr>`).join("") + `</tbody>`;
-  $("weightsF").innerHTML = WLAB.map(([k, l]) => `<div class="field"><label class="label" for="w_${k}">${esc(l)}</label><input id="w_${k}" type="number" step="${k === "factor" ? "0.0001" : "1"}" value="${k === "factor" ? (+S.weights[k]).toFixed(4) : S.weights[k]}"></div>`).join("");
+  const fv = (w, k) => k === "factor" ? "⅓" : w[k];
+  $("weightsF").innerHTML = `<div class="tbl" style="grid-column:1/-1"><table><thead><tr><th class="l">Play</th><th>Nov 10, 2026 onward<br><span style="font-weight:500;text-transform:none">Coach Pottinger</span></th><th>Before Nov 10<br><span style="font-weight:500;text-transform:none">original</span></th></tr></thead><tbody>` +
+    WLAB.map(([k, l]) => `<tr><td class="l">${esc(l)}</td><td class="hl"><b>${fv(W_REV, k)}</b></td><td>${fv(W_OLD, k)}</td></tr>`).join("") + `</tbody></table></div>`;
   $("ghRepo").value = ghCfg().repo; $("ghTok").placeholder = ghCfg().token ? "Key saved (paste a new one to replace it)" : "github_pat_…";
   $("optLead").value = S.leadIn; $("optStep").value = S.step; $("keyBack").value = keyName(S.keyBack); $("keyBack").dataset.k = S.keyBack; $("keyFwd").value = keyName(S.keyFwd); $("keyFwd").dataset.k = S.keyFwd; $("optLang").value = S.lang; $("optSquads").value = S.squads.join(", ");
 }
@@ -2069,7 +2078,6 @@ function pullRoster() {
 }
 function saveSetup() {
   pullRoster(); S.roster = S.roster.filter(r => r.name);
-  for (const [k] of WLAB) { const v = parseFloat($("w_" + k).value); if (!isNaN(v)) S.weights[k] = v }
   S.leadIn = Math.max(0, Math.min(30, parseInt($("optLead").value, 10) || 0));
   S.step = Math.max(1, Math.min(30, parseInt($("optStep").value, 10) || 3));
   S.keyBack = $("keyBack").dataset.k || "ArrowLeft"; S.keyFwd = $("keyFwd").dataset.k || "ArrowRight";
@@ -2127,7 +2135,7 @@ async function openShare(id) {
   shareTarget = x; lastShort = null;
   $("shortOut").hidden = true; $("shortMsg").textContent = ""; $("shortSteps").innerHTML = "";
   $("shortMode").textContent = ghCfg().token ? "Saves to your GitHub by itself." : "Downloads a small file to add with GitHub Desktop.";
-  const pack = { v: 1, w: x.shared ? (x.weights || S.weights) : S.weights, s: packSession(x) };
+  const pack = { v: 1, w: weightsFor(x), s: packSession(x) };
   const code = await zip(JSON.stringify(pack));
   const link = location.href.split("#")[0] + "#share=" + code;
   $("shareLink").value = link;
@@ -2154,7 +2162,7 @@ let lastShort = null;
 async function makeShort() {
   const x = shareTarget || cur(); if (!x) return;
   const code = newCode();
-  const pack = { kind: "heat-film-session", v: 1, weights: x.shared ? (x.weights || S.weights) : S.weights, session: packSession(x) };
+  const pack = { kind: "heat-film-session", v: 1, weights: weightsFor(x), session: packSession(x) };
   const text = JSON.stringify(pack);
   const link = siteBase() + "#s=" + code;
   const cfg = ghCfg();
@@ -2205,7 +2213,7 @@ async function ghSave() {
 }
 function saveSessionFile(x) {
   x = x || shareTarget || cur(); if (!x) return;
-  const pack = { kind: "heat-film-session", v: 1, weights: x.shared ? (x.weights || S.weights) : S.weights, session: packSession(x) };
+  const pack = { kind: "heat-film-session", v: 1, weights: weightsFor(x), session: packSession(x) };
   download((x.name || "session").replace(/[^\w]+/g, "-") + (x.date ? "-" + x.date : "") + ".heatfilm.json", JSON.stringify(pack), "application/json");
 }
 let pendingImport = null;
@@ -2226,6 +2234,7 @@ function mergeImport(targetId) {
 }
 let pendingW = null;
 function offerWeights(w) {
+  return;   // HVP values now come from the session date, so a file's values never replace them
   if (!w) return; const fw = Object.assign({}, W0, w);
   const diff = WLAB.filter(([k]) => Math.abs((+fw[k] || 0) - (+S.weights[k] || 0)) > 0.0005);
   if (!diff.length) return;
@@ -2843,7 +2852,7 @@ const BOOK_EFF_NOTE = "IMPORTANT: EFFICIENCY (EFF) HAS BEEN RECALCULATED SO IT N
 
 async function writeBook(s) {
   const XL = await loadExcelJS();
-  const w = W();
+  const w = weightsFor(s);
   const scr = s.type === "Scrimmage";
   const vlab = Object.fromEntries((s.videos || []).map(v => [v.id, v.label]));
   const POR = PERIOD_ORDER;
@@ -2929,7 +2938,7 @@ async function writeBook(s) {
   ks.getColumn(1).width = 24; ks.getColumn(2).width = 10; ks.getColumn(3).width = 11; ks.getColumn(4).width = 64;
 
   // ---------- Box & HVP, Shots, Turnovers (created now so the tab order is right; Play Log last) ----------
-  const ws = sheet("Box & HVP"), sh = sheet("Shots"), zc = sheet("Shot Chart"), to = sheet("Turnovers"), lg = sheet("Play Log");
+  const lbs = sheet("Leaderboard"), ws = sheet("Box & HVP"), sh = sheet("Shots"), zc = sheet("Shot Chart"), to = sheet("Turnovers"), lg = sheet("Play Log");
   // ---------- Play Log ----------
   const LCOLS = ["Period", "Clock", "Seconds", "Squad", "Player", "Code", "Stat", "Shot type", "Tier", "Zone", "TO type", "Live/Dead", "Detail", "Video", "Call as spoken"];
   title(lg, "Play Log", "One row per stat, from the Film Caller. Correct a row here and every tab updates.");
@@ -2990,6 +2999,30 @@ async function writeBook(s) {
   const hl = hf + Math.max(players.length, 1) - 1; r = hl + 1;
   squads.forEach(qq => { totLine(r, qq + " total", qq, 3, 20, hf, hl, null, [18, 20]); hvR[qq] = r; r++ });
   totLine(r, scr ? "All squads" : "Team total", null, 3, 20, hf, hl, null, [18, 20]); r += 2;
+
+  // ---------- Leaderboard: every player ranked by combined score, read live from Box & HVP ----------
+  {
+    const keepF = sqFilter; sqFilter = "All"; let TT; try { TT = tallies() } finally { sqFilter = keepF }
+    const cmbOf = Object.fromEntries(TT.rows.map(x => [x.name, x.L]));
+    const lbPlayers = players.slice().sort((a, b) => ((cmbOf[b] || {}).cmb || 0) - ((cmbOf[a] || {}).cmb || 0) || ((cmbOf[b] || {}).eff || 0) - ((cmbOf[a] || {}).eff || 0));
+    const LB = ["Rank", "Player", "Squad", "Combined", "EFF", "Adj HVP", "Off HVP (adj)", "Def HVP (adj)", "Raw HVP", "PTS", "FG", "REB", "AST", "STL", "TOV"];
+    const B = "'Box & HVP'!";
+    title(lbs, `${s.name} · Session leaderboard`, `Ranked by combined score: EFF + adjusted HVP (raw HVP × the factor on the Scoring Key) · every number reads from Box & HVP, so edits to the Play Log flow through`);
+    hdr(lbs, 4, 1, LB);
+    const l0 = 5, l1 = l0 + Math.max(lbPlayers.length, 1) - 1;
+    lbPlayers.forEach((n, i) => {
+      const rr = l0 + i, br = pr[n], hr = hf + players.indexOf(n), top = i < 3;
+      const f = { 1: `=SUMPRODUCT(--(ROUND($D$${l0}:$D$${l1},1)>ROUND(D${rr},1)))+1`, 2: n, 3: `=${B}B${br}`, 4: `=${B}T${hr}`, 5: `=${B}W${br}`, 6: `=${B}R${hr}`,
+        7: `=${B}P${hr}*${KC.factor}`, 8: `=${B}J${hr}*${KC.factor}`, 9: `=${B}Q${hr}`, 10: `=${B}N${br}`, 11: `=${B}G${br}&"-"&${B}H${br}`,
+        12: `=${B}Q${br}`, 13: `=${B}R${br}`, 14: `=${B}S${br}`, 15: `=${B}U${br}` };
+      for (const k in f) put(lbs, rr, +k, f[k], { fmt: [4, 6, 7, 8].includes(+k) ? DEC : +k === 11 ? undefined : NUM,
+        font: [1, 2, 4].includes(+k) ? BOLD : undefined, al: +k === 2 ? L : undefined, fill: +k === 4 ? C.hl : top ? C.tot : undefined });
+    });
+    lbs.getCell(l1 + 2, 1).value = "Ranks recalculate if the Play Log changes; the row order is the ranking when the Book was written.";
+    lbs.getCell(l1 + 2, 1).font = font({ italic: true, color: { argb: "FF5D6670" } });
+    lbs.views = [{ state: "frozen", ySplit: 4, showGridLines: false }];
+    [7, 22, 9, 11, 8, 10, 12, 12, 9, 7, 8, 7, 7, 7, 7].forEach((x, i) => lbs.getColumn(i + 1).width = x);
+  }
   if (squads.length >= 2) {
     sec(ws, r, 1, 15, "SQUAD COMPARISON"); r++;
     hdr(ws, r, 1, ["Squad", "Players", "PTS", "FG", "3P", "FT", "eFG%", "Poss", "Pts / poss", "TOV", "TOV%", "OREB", "STL", "Raw HVP", "Combined"]); r++;
