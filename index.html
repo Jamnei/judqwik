@@ -121,6 +121,10 @@ textarea{width:100%;min-height:90px}
 .summary{background:var(--sunk);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .summary p{margin:0;max-width:110ch;line-height:1.55}
 .summary b{color:var(--ink)}
+.summary .lbh{margin:0;font:700 15px var(--display);letter-spacing:.06em;text-transform:uppercase}
+.summary table.lb td.lbrank{font-weight:700;color:var(--muted);text-align:center}
+.summary table.lb tr.lbtop td.lbrank{color:var(--gold)}
+.summary table.lb tr.lbtop td.l{font-weight:700}
 .subgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:4px}
 .subgrid h4{margin:0 0 6px;font:600 13px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 td.clip{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
@@ -1630,6 +1634,20 @@ function teamLabel() { return sqFilter !== "All" ? sqFilter : (cur().type === "S
 function nm(n) { return n.replace(/\s*\(.*?\)\s*/g, " ").trim() }
 function first(n) { return nm(n).split(" ")[0] }
 function listJoin(a) { return a.length <= 1 ? (a[0] || "") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1] }
+// session leaderboard: every player who played, ranked by combined score (EFF + adjusted HVP)
+function leaderboard(T, scr) {
+  const rows = T.rows.filter(r => r.L.n).sort((a, b) => b.L.cmb - a.L.cmb || b.L.eff - a.L.eff || b.L.raw - a.L.raw);
+  if (rows.length < 2) return "";
+  const w = W(); const f = x => n1(x * w.factor);
+  const cols = [["Combined", L => n1(L.cmb), "hl"], ["EFF", L => L.eff], ["Adj. HVP", L => n1(L.adj)], ["Off. HVP", L => f(L.off)], ["Def. HVP", L => f(L.def)],
+    ["PTS", L => L.pts], ["FG", L => L.fgm + "-" + L.fga], ["REB", L => L.reb], ["AST", L => L.ast], ["STL", L => L.stl], ["TOV", L => L.to]];
+  let rank = 0, prev = null;
+  const body = rows.map((r, i) => { const c = n1(r.L.cmb); if (c !== prev) { rank = i + 1; prev = c }
+    return `<tr class="${rank <= 3 ? "lbtop" : ""}"><td class="lbrank">${rank}</td><td class="l clip" data-clip="box:all" ${who("p", r.name)} title="List ${esc(r.name)}'s plays">${esc(dispM(r.name))}</td>${scr ? `<td>${r.sq ? `<span class="sw" style="background:${sqColor(r.sq)}"></span>` : ""}</td>` : ""}${cols.map(c => `<td class="${c[2] || ""}">${c[1](r.L)}</td>`).join("")}</tr>` }).join("");
+  return `<div class="row between" style="margin-top:4px"><h4 class="lbh">Session leaderboard</h4><button class="btn ghost" data-act="copy-table" data-t="lb" style="min-height:30px">Copy</button></div>
+    <div class="tbl"><table id="tbl-lb" class="lb"><thead><tr><th>#</th><th class="l">Player</th>${scr ? "<th>Squad</th>" : ""}${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
+    <span class="small">Ranked by combined score: EFF + adjusted HVP (raw HVP × ${Math.abs(w.factor - 1 / 3) < 0.001 ? "⅓" : +(+w.factor).toFixed(3)}). Off. and Def. HVP are shown adjusted, so they add up to Adj. HVP.</span>`;
+}
 function writeSummary(T) {
   const s = cur(); const rows = T.rows.filter(r => r.L.n);
   if (!rows.length) return "";
@@ -1824,7 +1842,8 @@ function renderTally() {
   for (const k in XF) delete XF[k]; xfN = 0;
   const T = tallies();
   const summary = writeSummary(T);
-  let out = summary ? `<section class="summary" id="sumBox"><div class="row between"><h3 style="margin:0;font:700 18px var(--display);letter-spacing:.06em;text-transform:uppercase">Session summary${sqFilter !== "All" ? " · " + esc(sqFilter) : ""}</h3><button class="btn ghost" data-act="copy-summary" style="min-height:32px">Copy</button></div>${summary}<span class="small">Click any underlined number in the tables below to list and replay the plays behind it.</span></section>` : "";
+  const board = leaderboard(T, scr);
+  let out = summary ? `<section class="summary" id="sumBox"><div class="row between"><h3 style="margin:0;font:700 18px var(--display);letter-spacing:.06em;text-transform:uppercase">Session summary${sqFilter !== "All" ? " · " + esc(sqFilter) : ""}</h3><button class="btn ghost" data-act="copy-summary" style="min-height:32px">Copy</button></div>${summary}${board}<span class="small">Click any underlined number in the tables below to list and replay the plays behind it.</span></section>` : "";
   out += squadCompare(T);
   out += shotChartSection();
   out += SECTIONS.map(([key, title]) => {
