@@ -508,9 +508,10 @@ body.fs .zpcourt{max-height:120px}
       <table><tbody>
         <tr><td>Make</td><td>make, made, good, bucket, score, hits, drains, cash, splash, nails, finish, and-one</td></tr>
         <tr><td>Miss</td><td>miss, no good, brick, rims out, short, long, airball, blocked</td></tr>
-        <tr><td><span class="tier t-Gold"></span> Gold</td><td>layup (also heard as “layout”), lay, lay in, reverse, dunk, drive, transition, fast break, post, hook, putback, tip-in</td></tr>
+        <tr><td><span class="tier t-Gold"></span> Gold</td><td>layup (also heard as “layout”), lay, lay in, reverse, dunk, drive, transition, fast break, post, hook, putback, tip-in. A two in the same call as the shooter's offensive rebound, or within 5 seconds of it, is booked as a putback. On a shot at the rim, “left side” and “right side” set Zone L and Zone R</td></tr>
         <tr><td><span class="tier t-Silver"></span> Silver</td><td>catch and shoot, spot up</td></tr>
-        <tr><td><span class="tier t-Bronze"></span> Bronze</td><td>mid-range, jumper, pull-up, floater, runner, pull-up three, step-back three</td></tr>
+        <tr><td><span class="tier t-Bronze"></span> Bronze</td><td>mid-range, jumper, pull-up, floater, runner, pull-up three</td></tr>
+        <tr><td><span class="tier t-Red"></span> Step-back</td><td>step back, step-back three: graded Red unless you say another grade (“step back bronze”)</td></tr>
         <tr><td><span class="tier t-Red"></span> Red</td><td>say “red shot”, “bad shot” or “shot we didn’t want” to downgrade any shot. To change a grade afterwards, click the shot in the play-by-play: each click moves it Gold → Silver → Bronze → Red → no grade</td></tr>
         <tr><td>Threes</td><td>three, trey, from deep, 3 pointer. Add how it came: <b>catch and shoot</b>, on time on target, off the catch, off the pass, receive, rhythm (Silver) · <b>off the dribble</b>, pull up, step back (Bronze). A plain “three make” is booked ungraded</td></tr>
         <tr><td>Free throws</td><td>free throw make, free throw miss, 1 of 2, both, split</td></tr>
@@ -634,6 +635,14 @@ body.fs .zpcourt{max-height:120px}
     // "layout" / "lay out" is never a basketball call here: it is always the recognizer mishearing "layup"
     out2 = out2.replace(/(?<= )(?:lay ?outs?|lay-?outs?|layouts|lay offs?|layoffs?|lay op|layop|lay oop|lay ups|layups)(?= )/g, "layup");
     out2 = out2.replace(/(?<= )(?:rightread|writeread|riteread|rideread|rider|ryder|writer|rr|double r|r and r)(?= )/g, "right read");
+    // "missed" is often heard as "mist"
+    out2 = out2.replace(/(?<= )(?:mist|mists|missed|myst|mysts|missd|mised|messed|mis)(?= )/g, "missed");
+    // "foul" is often heard as fowl, foal, fall or full; "full" and "fall" only count when nothing else follows them in the call
+    out2 = out2.replace(/(?<= )(?:fowl|fowls|foal|foals|fowled|fowel|foule|fouls|foull|faul|fol|foul s)(?= )/g, m => /s$/.test(m) && m !== "fouls" ? "foul" : (m === "fouls" ? "fouls" : (m === "fowled" ? "fouled" : "foul")));
+    out2 = out2.replace(/(?<= )(?:full|fall|falls|fell)(?= (?:at|on|by|in|for|$)| *$)/g, "foul");
+    out2 = out2.replace(/(?<= )(?:shooting|reach in|reaching|loose ball|offensive|personal|team) (?:full|fall|fowl|foal)(?= )/g, m => m.replace(/(?:full|fall|fowl|foal)$/, "foul"));
+    // "step back" is one word here, so "step back 3" is never read as "go back 3 seconds"
+    out2 = out2.replace(/(?<= )(?:step backs?|stepped back|steps back|step bag|step-back|stepbacks)(?= )/g, "stepback");
     // "steal" is often heard as the name Steele or the word steel; nobody on these rosters is called Steele, so all of them mean a steal
     out2 = out2.replace(/(?<= )(?:steele|steeles|steel|steels|steal s|steals|stele|steale|stealed|steeled|stiel|stihl|steall|stole|stol|stoll)(?= )/g, "steal");
     return out2;
@@ -735,15 +744,17 @@ body.fs .zpcourt{max-height:120px}
 
   const SHOT_TYPES = [
     { re: "catch and shoot|catch n shoot|catch shoot|c and s|spot up|spotup|on time and on target|on time on target|on time|on target|off the catch|off a catch|on the catch|off the pass|off a pass|on the receive|received|receives|receive|in rhythm|rhythm", type: "Catch & shoot 3", tier: "Silver", val: 3 },
-    { re: "pull up 3|pullup 3|step back 3|stepback 3|side step 3|sidestep 3|off the dribble 3|off dribble 3|off the bounce 3", type: "Off-dribble 3", tier: "Bronze", val: 3 },
-    { re: "putback|put back|tip in|tip back in|second chance|follow up|follow", type: "Putback", tier: "Gold", val: 2 },
+    { re: "step back 3|stepback 3|stepped back 3|steps back 3|step bag 3|set back 3|step backs 3", type: "Step-back 3", tier: "Red", val: 3 },
+    { re: "pull up 3|pullup 3|side step 3|sidestep 3|off the dribble 3|off dribble 3|off the bounce 3", type: "Off-dribble 3", tier: "Bronze", val: 3 },
+    { re: "putback|putbacks|put back|put backs|put it back|puts it back|but back|putt back|put bag|push back|pushback|put that|tip in|tip back in|second chance|follow up|follow", type: "Putback", tier: "Gold", val: 2 },
     { re: "layup|lay up|lay in|layin|lay|finger roll|reverse|scoop|euro step|eurostep", type: "Layup", tier: "Gold", val: 2 },
     { re: "dunk|dunks|slam|jam|flush", type: "Layup", tier: "Gold", val: 2 },
     { re: "transition|fast break|breakaway|break away|coast to coast|leak out|run out|on the break", type: "Transition", tier: "Gold", val: 2 },
     { re: "drive|drives|driving|downhill|attacks the rim|attack the rim|to the rim|at the rim", type: "Drive", tier: "Gold", val: 2 },
     { re: "post up|postup|post move|post|hook shot|hook|drop step|up and under|back down|turnaround", type: "Post-up", tier: "Gold", val: 2 },
-    { re: "floater|floaters|runner|teardrop|float", type: "Floater", tier: "Bronze", val: 2 },
-    { re: "mid range|midrange|mid|jump shot|jumper|pull up|pullup|step back|stepback|off the dribble|off dribble|off a dribble|off the bounce|elbow|baseline j|baseline|fadeaway|fade away|fade", type: "Mid-range", tier: "Bronze", val: 2 },
+    { re: "step back|stepback|stepped back|steps back|step backs|step bag|set back", type: "Step-back", tier: "Red", val: 2 },
+    { re: "floater|floaters|floaty|flotter|floter|flowter|flutter|float her|floated|runner|teardrop|float", type: "Floater", tier: "Bronze", val: 2 },
+    { re: "mid range|midrange|mid|jump shot|jumper|pull up|pullup|off the dribble|off dribble|off a dribble|off the bounce|elbow|baseline j|baseline|fadeaway|fade away|fade", type: "Mid-range", tier: "Bronze", val: 2 },
   ];
   const TIERS = [["gold", "Gold"], ["silver", "Silver"], ["bronze", "Bronze"], ["red|bad shot|forced shot|heat check|red shot|poor shot|bad quality|poor quality|low quality|shot we don't want|shot we dont want|shot we did not want|dont want|don't want|did not want|not a shot we want", "Red"]];
 
@@ -864,14 +875,19 @@ body.fs .zpcourt{max-height:120px}
       ["A", "zone a|zone ay|zone eh|zone hey"], ["B", "zone b|zone be|zone bee"], ["C", "zone c|zone see|zone sea|zone si"],
       ["X", "zone x|zone ex|zone ax"], ["Y", "zone y|zone why|zone wye"], ["Z", "zone z|zone zed|zone zee|zone said"]];
     for (const [z, re] of ZPAT) if (take(st, "(?:from |in |out of |at )?(?:" + re + ")")) { zone = z; break }
+    // "left side" / "right side": the side of the rim, used once we know the shot was at the rim
+    let side = null;
+    if (take(st, "(?:on the |from the |off the |at the )?(?:left hand side|left handed side|left side|lefty side)")) side = "L";
+    else if (take(st, "(?:on the |from the |off the |at the )?(?:right hand side|right handed side|right side|righty side)")) side = "R";
     for (const t of SHOT_TYPES) { if (take(st, t.re)) { if (!sType) { sType = t.type; tier = t.tier; val = t.val } } }
     if (offPass && !sType) { sType = "Catch & shoot 3"; tier = "Silver"; val = 3 }
     for (const [re, tName] of TIERS) if (take(st, re)) tier = tName;
     const said3 = take(st, "3 pointer|3 point|3 ball|3s|3|trey|triple|from deep|from downtown|from 3|deep ball|bomb");
     if (said3) {
       val = 3;
-      if (sType && sType !== "Catch & shoot 3" && sType !== "Off-dribble 3") {
-        if (sType === "Mid-range" && /pull ?up|step ?back|off (?:the |a )?dribble|off the bounce/.test(text)) { sType = "Off-dribble 3"; tier = tier === "Red" ? "Red" : "Bronze" }
+      if (sType && sType !== "Catch & shoot 3" && sType !== "Off-dribble 3" && sType !== "Step-back 3") {
+        if (sType === "Step-back") sType = "Step-back 3";
+        else if (sType === "Mid-range" && /pull ?up|step ?back|off (?:the |a )?dribble|off the bounce/.test(text)) { sType = "Off-dribble 3"; tier = tier === "Red" ? "Red" : "Bronze" }
         else { sType = null; if (tier === "Bronze" || tier === "Gold") tier = null }
       }
     }
@@ -881,7 +897,7 @@ body.fs .zpcourt{max-height:120px}
       const outside = "XYZ".includes(zone);
       if (outside) {
         if (said2 && !said3) warns.push(`Zone ${zone} is beyond the arc but the call says 2`);
-        else if (val !== 3) { val = 3; if (sType === "Mid-range") { sType = "Off-dribble 3"; tier = tier === "Red" ? "Red" : "Bronze" } else if (sType && !/ 3$/.test(sType)) { sType = null; if (tier === "Gold") tier = null } }
+        else if (val !== 3) { val = 3; if (sType === "Step-back") sType = "Step-back 3"; else if (sType === "Mid-range") { sType = "Off-dribble 3"; tier = tier === "Red" ? "Red" : "Bronze" } else if (sType && !/ 3$/.test(sType)) { sType = null; if (tier === "Gold") tier = null } }
       } else {
         if (said3) warns.push(`Zone ${zone} is inside the arc but the call says 3`);
         else if (val === 3) { val = 2; if (sType) sType = sType.replace(/ 3$/, ""); notes.push(`Booked as a two from Zone ${zone}`) }
@@ -919,6 +935,17 @@ body.fs .zpcourt{max-height:120px}
     if (take(st, "offensive rebounds|offensive rebound|offensive boards|offensive board|o board|o boards|oboard|o reb|oreb|off board|offensive reb|o rebound|crashes|crashed")) add("OR");
     if (take(st, "defensive rebounds|defensive rebound|defensive boards|defensive board|d board|d boards|dboard|d reb|dreb|def board|d rebound|defensive reb")) add("DR");
     if (take(st, "rebounds|rebound|boards|board|carom|grabs it|ties it up")) { add("DR"); notes.push("“Rebound” booked as defensive") }
+
+    // a shot in the same call as the shooter's offensive rebound, with no other type given, is a putback (Gold)
+    if (items.some(i => i.k === "OR")) for (const i of items) if (/^2[MX]$/.test(i.k) && !i.stype) {
+      i.stype = "Putback"; if (!i.tier) i.tier = "Gold";
+      for (let n = notes.length - 1; n >= 0; n--) if (/Shot not graded|Booked as a two/.test(notes[n])) notes.splice(n, 1);
+    }
+    if (side) {
+      const sh = items.find(i => /^2[MX]$/.test(i.k));
+      if (sh && !sh.zone && /^(Layup|Putback|Drive|Transition|Post-up)$/.test(sh.stype || "")) sh.zone = side;
+      else if (sh && !sh.zone) notes.push("“" + (side === "L" ? "Left" : "Right") + " side” sets Zone " + side + " only on a shot at the rim");
+    }
 
     // ---- assists, steals, blocks, tips ----
     if (take(st, "with the assist|on the assist|assists|assisted|assist|dimes|dime|helper|dished|dish|feed|found him|kicks it to|kick out")) add("AS");
@@ -1400,6 +1427,18 @@ function handleCall(text, t0, source) {
     if (p.time && p.time.abs != null) t = p.time.abs; else if (p.time && p.time.rel != null) t = Math.max(0, t0 + p.time.rel);
     return { id: uid("p"), vid: v ? v.id : null, period: curPeriod(), t: Math.round(t), squad: p.squad, text: p.text, items: p.items, notes: p.notes, warns: p.warns, ts: Date.now(), src: source };
   });
+  for (const p of made) for (const it of p.items) {
+    if (!/^2[MX]$/.test(it.k) || it.stype || !it.p) continue;
+    // the shooter's own offensive rebound in the last 5 seconds, with no shot of theirs in between
+    const near = s.plays.filter(q => q.vid === p.vid && q.t <= p.t && p.t - q.t <= 5);
+    const orb = near.filter(q => q.items.some(i => i.k === "OR" && i.p === it.p)).sort((a, b) => b.t - a.t || b.ts - a.ts)[0];
+    const shotSince = orb && near.some(q => q !== orb && (q.t > orb.t || (q.t === orb.t && q.ts > orb.ts)) && q.items.some(i => i.p === it.p && /^[23][MX]$/.test(i.k)));
+    if (orb && !shotSince) {
+      it.stype = "Putback"; if (!it.tier) it.tier = "Gold";
+      p.notes = (p.notes || []).filter(n => !/Shot not graded|Booked as a two|side” sets Zone/.test(n)); p.notes.push("Putback after " + short(it.p) + "'s offensive rebound");
+      const sd = / (left|right)(?: hand| handed)? side /.exec(" " + CallParser.normalize(p.text) + " "); if (sd && !it.zone) it.zone = sd[1] === "left" ? "L" : "R";
+    }
+  }
   if (s.type === "Scrimmage") for (const p of made) if (p.squad) { const first = p.items.find(i => i.p); if (first && !(s.squadOf || {})[first.p]) { s.squadOf = s.squadOf || {}; s.squadOf[first.p] = p.squad } }
   s.plays.push(...made); save();
   lastBatch = made.map(p => p.id);
