@@ -1667,14 +1667,16 @@ function writeSummary(T) {
   const s = cur(); const rows = T.rows.filter(r => r.L.n);
   if (!rows.length) return "";
   const t = T.tot; const w = W(); const P = [];
+  const pc = (m, a) => a ? Math.round(m / a * 100) + "%" : "–";   // shooting percentages, rounded, for the prose
   // headline
   let head = "";
   if (s.type === "Scrimmage" && sqFilter === "All" && T.sq.length >= 2) {
     const sq = T.sq.slice().sort((a, b) => b.L.pts - a.L.pts);
-    head = `${listJoin(sq.map(q => `${q.name} ${q.L.pts}`))} on the scoreboard. `;
+    head = `${listJoin(sq.map(q => `${q.name} ${q.L.pts}${q.L.fga ? ` (${q.L.fgm} of ${q.L.fga} from the field, ${Math.round(q.L.fgm / q.L.fga * 100)}%)` : ""}`))} on the scoreboard. `;
   }
   const subj = sqFilter !== "All" ? `${sqFilter}` : (s.type === "Scrimmage" ? "Across all squads, players" : "The Heat");
-  head += `${subj} shot ${t.fgm} of ${t.fga} from the field${t.tpa ? ` (${t.tpm} of ${t.tpa} from three)` : ""}${t.fta ? `, ${t.ftm} of ${t.fta} at the line` : ""}, with ${t.ast} assist${t.ast === 1 ? "" : "s"}, ${t.to} turnover${t.to === 1 ? "" : "s"} and ${t.raw} raw HVP points.`;
+  const efg = t.fga ? Math.round((t.fgm + 0.5 * t.tpm) / t.fga * 100) : 0;
+  head += `${subj} shot ${t.fgm} of ${t.fga} from the field (${pc(t.fgm, t.fga)})${t.tpa ? `, ${t.tpm} of ${t.tpa} from three (${pc(t.tpm, t.tpa)})` : ""}${t.fga - t.tpa ? `, ${t.fgm - t.tpm} of ${t.fga - t.tpa} on twos (${pc(t.fgm - t.tpm, t.fga - t.tpa)})` : ""}${t.fta ? ` and ${t.ftm} of ${t.fta} at the line (${pc(t.ftm, t.fta)})` : ""}${t.fga ? `, for an effective field goal percentage of ${efg}%` : ""}. That came with ${t.ast} assist${t.ast === 1 ? "" : "s"}, ${t.to} turnover${t.to === 1 ? "" : "s"} and ${t.raw} raw HVP points.`;
   P.push(head);
   if (s.type === "Scrimmage" && sqFilter === "All" && T.sq.length >= 2) {
     const poss = L => L.fga - L.or + L.to + 0.44 * L.fta;
@@ -1687,7 +1689,7 @@ function writeSummary(T) {
   // standouts by combined score
   const byC = rows.slice().sort((a, b) => b.L.cmb - a.L.cmb);
   const top = byC[0];
-  const why = L => { const bits = []; if (L.pts) bits.push(`${L.pts} point${L.pts === 1 ? "" : "s"} on ${L.fgm} of ${L.fga} shooting`); if (L.reb >= 2) bits.push(`${L.reb} rebounds`); if (L.ast >= 2) bits.push(`${L.ast} assists`); if (L.stl) bits.push(`${L.stl} steal${L.stl === 1 ? "" : "s"}`); if (L.raw) bits.push(`${L.raw} raw HVP`); return listJoin(bits) };
+  const why = L => { const bits = []; if (L.pts) bits.push(`${L.pts} point${L.pts === 1 ? "" : "s"} on ${L.fgm} of ${L.fga} shooting${L.fga ? ` (${pc(L.fgm, L.fga)})` : ""}`); if (L.reb >= 2) bits.push(`${L.reb} rebounds`); if (L.ast >= 2) bits.push(`${L.ast} assists`); if (L.stl) bits.push(`${L.stl} steal${L.stl === 1 ? "" : "s"}`); if (L.raw) bits.push(`${L.raw} raw HVP`); return listJoin(bits) };
   let st = `<b>${esc(nm(top.name))}</b> led the session with a combined score of ${n1(top.L.cmb)} (EFF ${top.L.eff}, adjusted HVP ${n1(top.L.adj)})${why(top.L) ? `, built on ${why(top.L)}` : ""}.`;
   const next = byC.slice(1, 3).filter(r => r.L.cmb > 0);
   if (next.length) st += ` ${listJoin(next.map(r => `<b>${esc(nm(r.name))}</b> (${n1(r.L.cmb)})`))} ${next.length === 1 ? "was" : "were"} next.`;
@@ -1712,7 +1714,8 @@ function writeSummary(T) {
       if (t.ra === 1) q += `; the one Red shot was ${esc(first(reds[0].name))}'s`;
       else q += `; ${t.ra} Red shots went up, ${reds[0].L.ra === t.ra ? "all" : reds[0].L.ra} of them by ${esc(first(reds[0].name))}`;
     } else q += ", with no Red shots";
-    if (t.ga) q += `. Gold shots went ${t.gm} for ${t.ga}`;
+    const byG = [["Gold", t.gm, t.ga], ["Silver", t.sm, t.sa], ["Bronze", t.bm, t.ba], ["Red", t.rm, t.ra]].filter(x => x[2]);
+    if (byG.length) q += `. By grade: ${listJoin(byG.map(([g, m, a]) => `${g} ${m} of ${a} (${pc(m, a)})`))}`;
     P.push(q + ".");
   }
   // shot zones
@@ -1720,9 +1723,9 @@ function writeSummary(T) {
     if (zs.length >= 3) {
       const g = ZGROUPS.map(([n, zz]) => { const a = zs.filter(x => zz.includes(x.it.zone)); return [n, a.filter(x => isMake(x.it)).length, a.length] }).filter(x => x[2]);
       const z1 = ZORDER.map(z => { const a = zs.filter(x => x.it.zone === z); return [z, a.filter(x => isMake(x.it)).length, a.length] }).filter(x => x[2] >= 2).sort((a, b) => (b[1] / b[2]) - (a[1] / a[2]) || b[2] - a[2]);
-      let zt = `By zone: ${listJoin(g.map(([n, m, a]) => `${n === "Three" ? "threes" : n.toLowerCase()} ${m} of ${a}`))}`;
-      if (z1.length) zt += `. The best spot was Zone ${z1[0][0]} (${z1[0][1]} of ${z1[0][2]})`;
-      if (z1.length > 1 && z1[z1.length - 1][1] / z1[z1.length - 1][2] < 0.34) zt += `; Zone ${z1[z1.length - 1][0]} went ${z1[z1.length - 1][1]} of ${z1[z1.length - 1][2]}`;
+      let zt = `By zone: ${listJoin(g.map(([n, m, a]) => `${n === "Three" ? "threes" : n.toLowerCase()} ${m} of ${a} (${pc(m, a)})`))}`;
+      if (z1.length) zt += `. The best spot was Zone ${z1[0][0]} (${z1[0][1]} of ${z1[0][2]}, ${pc(z1[0][1], z1[0][2])})`;
+      if (z1.length > 1 && z1[z1.length - 1][1] / z1[z1.length - 1][2] < 0.34) zt += `; Zone ${z1[z1.length - 1][0]} went ${z1[z1.length - 1][1]} of ${z1[z1.length - 1][2]} (${pc(z1[z1.length - 1][1], z1[z1.length - 1][2])})`;
       P.push(zt + ".");
     }
   }
