@@ -307,6 +307,14 @@ body.fs .pbp{max-height:none;flex:1 1 0;min-height:0}
 .zpcourt text{fill:var(--ink);font:700 30px var(--display);text-anchor:middle}
 .zpcourt text.sm{font-size:17px}
 .zpcourt text.on{fill:var(--heat-ink)}
+.zpad.gpad{grid-template-columns:170px minmax(0,1fr)}
+.gpbig{display:flex;flex-direction:column;gap:5px}
+.gpb{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--raise);font:700 16px var(--display);letter-spacing:.05em;text-transform:uppercase;color:var(--ink);cursor:pointer}
+.gpb .tier{width:14px;height:14px}
+.gpb.on{outline:2px solid var(--heat);outline-offset:1px}
+.gpb.clr{height:30px;font-size:13px;color:var(--muted)}
+.gpb:disabled,.zpb:disabled{opacity:.45;cursor:default}
+.zpb.gpt{padding:0 10px;font-size:13px;letter-spacing:.03em;display:inline-flex;align-items:center;gap:6px}
 .zpinfo{display:flex;flex-direction:column;gap:6px;min-width:0}
 .zpshot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font:700 16px var(--display)}
 .zpbtns{display:flex;gap:4px;flex-wrap:wrap}
@@ -2499,7 +2507,7 @@ function tlFindPlay(id) { const s = cur(); return s && s.plays.find(p => p.id ==
 // action filter: what the coach wants to see and step through
 const TL_FILTERS = [
   ["", [["all", "All actions"]]],
-  ["Scoring", [["shots", "All shots"], ["nozone", "Shots without a zone"], ["made", "Made shots"], ["miss", "Missed shots"], ["two", "2PT shots"], ["three", "3PT shots"], ["ft", "Free throws"]]],
+  ["Scoring", [["shots", "All shots"], ["nozone", "Shots without a zone"], ["nograde", "Shots not graded"], ["made", "Made shots"], ["miss", "Missed shots"], ["two", "2PT shots"], ["three", "3PT shots"], ["ft", "Free throws"]]],
   ["Shot zones", [["zrim", "Rim (R, L)"], ["zpaint", "Paint (1, 2, 3)"], ["zmid", "Mid-range (A, B, C)"], ["zthree", "Threes (X, Y, Z)"], ...ZORDER.map(z => ["z_" + z, "Zone " + z + " · " + ZONES[z]])]],
   ["Offence", [["ohvp", "Offensive HVP"], ["ast", "Assists"], ["to", "Turnovers"], ["oreb", "Offensive rebounds"], ["paint", "Paint touches (P6 + PT)"], ["rr", "Right reads"], ["up", "Upcycles"]]],
   ["Defence", [["dhvp", "Defensive HVP"], ["stl", "Steals"], ["dreb", "Defensive rebounds"], ["blk", "Blocks"], ["chg", "Charges"], ["tip", "Tips / deflections"], ["purs", "Ball pursuit"], ["you", "YOU"], ["wall", "WallUps"], ["foul", "Fouls"]]],
@@ -2507,11 +2515,11 @@ const TL_FILTERS = [
 const TL_FCODES = { shots: ["2M","3M","FM","2X","3X","FX"], made: ["2M","3M","FM"], miss: ["2X","3X","FX"], two: ["2M","2X"], three: ["3M","3X"], ft: ["FM","FX"],
   ohvp: ["P6","OR","PT","RR","UP"], ast: ["AS"], to: ["TO"], oreb: ["OR"], paint: ["P6","PT"], rr: ["RR"], up: ["UP"],
   dhvp: ["ST","CH","TP","PU","YO","BK","WU"], stl: ["ST"], dreb: ["DR"], blk: ["BK"], chg: ["CH"], tip: ["TP"], purs: ["PU"], you: ["YO"], wall: ["WU"], foul: ["PF"] };
-const TL_FSHORT = { nozone: "unzoned shot", shots: "shot", made: "make", miss: "miss", two: "2PT", three: "3PT", ft: "FT", ohvp: "off. HVP", ast: "AST", to: "TO", oreb: "OR", paint: "paint touch", rr: "RR", up: "UP",
+const TL_FSHORT = { nozone: "unzoned shot", nograde: "ungraded shot", shots: "shot", made: "make", miss: "miss", two: "2PT", three: "3PT", ft: "FT", ohvp: "off. HVP", ast: "AST", to: "TO", oreb: "OR", paint: "paint touch", rr: "RR", up: "UP",
   dhvp: "def. HVP", stl: "STL", dreb: "DR", blk: "BLK", chg: "charge", tip: "tip", purs: "pursuit", you: "YOU", wall: "WallUp", foul: "foul" };
 TL.act = "all";
 const TL_FZONE = { zrim: ["R", "L"], zpaint: ["1", "2", "3"], zmid: ["A", "B", "C"], zthree: ["X", "Y", "Z"] }; ZORDER.forEach(z => TL_FZONE["z_" + z] = [z]);
-function tlMatch(it) { if (TL.act === "nozone") return /^[23][MX]$/.test(it.k) && !it.zone; if (TL_FZONE[TL.act]) return /^[23][MX]$/.test(it.k) && TL_FZONE[TL.act].includes(it.zone); return TL.act === "all" || (TL_FCODES[TL.act] || []).includes(it.k) }
+function tlMatch(it) { if (TL.act === "nozone") return /^[23][MX]$/.test(it.k) && !it.zone; if (TL.act === "nograde") return /^[23][MX]$/.test(it.k) && !it.tier; if (TL_FZONE[TL.act]) return /^[23][MX]$/.test(it.k) && TL_FZONE[TL.act].includes(it.zone); return TL.act === "all" || (TL_FCODES[TL.act] || []).includes(it.k) }
 function tlActLabel() { for (const g of TL_FILTERS) for (const f of g[1]) if (f[0] === TL.act) return f[1].toLowerCase(); return "actions" }
 function tlActShort() { return TL_FSHORT[TL.act] || (TL_FZONE[TL.act] ? (TL.act.startsWith("z_") ? "Zone " + TL.act.slice(2) : { zrim: "rim", zpaint: "paint", zmid: "mid", zthree: "three" }[TL.act]) : "") }
 function tlActPlays() { return tlPlays().filter(p => p.items.some(it => tlMatch(it) && (!TL.who || it.p === TL.who))) }
@@ -2526,7 +2534,7 @@ function tlStep(dir) {
   else toast(dir > 0 ? `That's the last of the ${tlActLabel()} on this video.` : `That's the first of the ${tlActLabel()} on this video.`);
 }
 // zone pad: shown while the timeline is filtered to shots. It tags the current shot with one click and can move on to the next.
-const ZPAD_FILTERS = ["shots", "nozone", "made", "miss", "two", "three", "zrim", "zpaint", "zmid", "zthree"];
+const ZPAD_FILTERS = ["shots", "nozone", "nograde", "made", "miss", "two", "three", "zrim", "zpaint", "zmid", "zthree"];
 TL.zAuto = true;
 function zpadOn() { return ZPAD_FILTERS.includes(TL.act) || String(TL.act).startsWith("z_") }
 function zpadCurrent() {
@@ -2534,7 +2542,7 @@ function zpadCurrent() {
   const isSh = it => /^[23][MX]$/.test(it.k);
   if (TL.cur) { const p = tlFindPlay(TL.cur.id); const it = p && p.items[TL.cur.ix]; if (p && it && isSh(it)) return { p, ix: TL.cur.ix, it } }
   // otherwise the shot nearest the film, among the shots in view
-  const plays = tlPlays().filter(p => p.items.some(it => isSh(it) && (tlMatch(it) || TL.act === "nozone") && (!TL.who || it.p === TL.who)));
+  const plays = tlPlays().filter(p => p.items.some(it => isSh(it) && (tlMatch(it) || TL.act === "nozone" || TL.act === "nograde") && (!TL.who || it.p === TL.who)));
   if (!plays.length) return null;
   const t = now() + S.leadIn;
   const p = plays.slice().reverse().find(x => x.t <= t + 1) || plays[0];
@@ -2552,10 +2560,46 @@ function zpadCourt(sel) {
     <g class="zpl" pointer-events="none"><path d="${arc}"/><path d="${lane}"/><line x1="44" y1="220" x2="400" y2="57"/><line x1="44" y1="220" x2="400" y2="383"/><line x1="20" y1="0" x2="20" y2="440" class="base"/><circle cx="44" cy="220" r="7"/></g>
     <g pointer-events="none">${t("Z", 290, 80)}${t("Y", 330, 232)}${t("X", 290, 390)}${t("C", 130, 100)}${t("B", 214, 232)}${t("A", 130, 370)}${t("3", 118, 186)}${t("2", 150, 236)}${t("1", 118, 276)}${t("R", 38, 214, 1)}${t("L", 38, 240, 1)}</g></svg>`;
 }
+// grade pad: shown while the timeline is filtered to "Shots not graded". One click grades the shot (or picks its type,
+// which brings that type's usual grade) and moves on to the next ungraded shot.
+const GP_TIERS = ["Gold", "Silver", "Bronze", "Red"];
+const GP_TYPES = { 2: [["Layup", "Gold"], ["Putback", "Gold"], ["Drive", "Gold"], ["Transition", "Gold"], ["Post-up", "Gold"], ["Floater", "Bronze"], ["Mid-range", "Bronze"], ["Step-back", "Red"]],
+  3: [["Catch & shoot 3", "Silver"], ["Off-dribble 3", "Bronze"], ["Step-back 3", "Red"]] };
+function renderGradePad(pad) {
+  const c = zpadCurrent();
+  const left = tlPlays().reduce((n, p) => n + p.items.filter(it => /^[23][MX]$/.test(it.k) && !it.tier && (!TL.who || it.p === TL.who)).length, 0);
+  const tr = c && c.it.tier, st = c && c.it.stype, val = c ? +c.it.k[0] : 2;
+  pad.innerHTML = `<div class="gpbig">${GP_TIERS.map(t => `<button class="gpb${tr === t ? " on" : ""}" data-gpick="${t}" ${c ? "" : "disabled"}><span class="tier t-${t}"></span>${t}</button>`).join("")}
+      <button class="gpb clr" data-gpick="" title="Clear the grade" ${c && tr ? "" : "disabled"}>✕ Clear</button></div>
+    <div class="zpinfo">
+      <div class="label">Shot grade</div>
+      ${c ? `<div class="zpshot"><b>${fmtT(c.p.t)}</b> ${itemTag(c.it)}</div><div class="small">“${esc(c.p.text)}”</div>` : `<div class="small">No shot here yet. Press Next to go to the first ungraded shot.</div>`}
+      <div class="small">Or pick the shot type: it brings that type's usual grade.</div>
+      <div class="zpbtns">${(GP_TYPES[val] || []).map(([t, g]) => `<button class="zpb gpt${st === t ? " on" : ""}" data-gtype="${esc(t)}" data-gtier="${g}" title="${esc(t)} · usually ${g}" ${c ? "" : "disabled"}><span class="tier t-${g}"></span> ${esc(t.replace(/ 3$/, ""))}</button>`).join("")}</div>
+      <div class="row"><label class="small zpauto"><input type="checkbox" id="zpAuto" ${TL.zAuto ? "checked" : ""}> Go to the next ungraded shot after grading</label><span class="small">${left ? `${left} shot${left === 1 ? "" : "s"} on this video still need a grade` : "Every shot on this video has a grade"}</span></div>
+    </div>`;
+}
+function gpadPick(tier, type) {
+  const c = zpadCurrent(); if (!c) return;
+  if (type) { c.it.stype = type; if (!c.it.tier) c.it.tier = tier }
+  else c.it.tier = tier || null;
+  const gone = /not graded|isn't graded|no grade|Shot not graded|Booked as a two/i;
+  c.p.warns = (c.p.warns || []).filter(w => !gone.test(w)); c.p.notes = (c.p.notes || []).filter(w => !gone.test(w)); c.p.tlEdited = true;
+  TL.cur = { id: c.p.id, ix: c.ix }; TL.lastT = c.p.t;
+  save(); renderPBP(); renderTally(); renderZonePad();
+  toast(c.it.tier ? `${fmtT(c.p.t)} ${c.it.p ? short(c.it.p) + " " : ""}· ${c.it.stype ? c.it.stype + " · " : ""}${c.it.tier}` : "Grade cleared");
+  if (c.it.tier && TL.zAuto && (type ? true : !!tier)) setTimeout(() => tlStep(1), 350);
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-gpick],[data-gtype]"); if (!b || !b.closest("#zPad") || b.disabled) return;
+  if (b.dataset.gtype) gpadPick(b.dataset.gtier, b.dataset.gtype); else gpadPick(b.dataset.gpick, null);
+});
 function renderZonePad() {
   const pad = $("zPad"); if (!pad) return;
   const on = zpadOn() && !(typeof viewOnly === "function" && viewOnly());
   pad.hidden = !on; if (!on) return;
+  pad.classList.toggle("gpad", TL.act === "nograde");
+  if (TL.act === "nograde") return renderGradePad(pad);
   const c = zpadCurrent();
   const left = tlPlays().reduce((n, p) => n + p.items.filter(it => /^[23][MX]$/.test(it.k) && !it.zone && (!TL.who || it.p === TL.who)).length, 0);
   const z = c && c.it.zone;
