@@ -289,6 +289,10 @@ body.fs .pbp{max-height:none;flex:1 1 0;min-height:0}
 .zchart .zn.md{font-size:16px}
 .zchart .zs{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 .zchart .zp{font-size:11px;fill:var(--ink);opacity:.8}
+.zchart .zs.rim{font-size:11.5px}
+.zchart .zp.rim{font-size:10px}
+.zchart .zs.rim .rl{font-weight:800}
+.zchart .zp.pps{font-weight:700;opacity:.95}
 .zkey{display:flex;gap:6px 12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
 .zkey i{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:4px;border:1px solid var(--line)}
 .zside{display:flex;flex-direction:column;gap:6px;min-width:0}
@@ -1762,9 +1766,13 @@ function shotChartSection() {
   const court = "M0,0 H400 V440 H0 Z", lane = "M20,156 H184 V284 H20 Z";
   // size 0: letter, made/att and % · 1: letter only (R, L) · 2: letter and made/att on one line (narrow paint zones)
   const lab = (z, x, y, size) => { const st = Z[z]; const ma = st.a ? st.m + "/" + st.a : "–";
+    const pp = st.a ? (st.pts / st.a).toFixed(2) : "";   // points per shot
     if (size === 1) return `<text x="${x}" y="${y}" class="zn sm" pointer-events="none">${z}</text>`;
-    if (size === 2) return `<text x="${x}" y="${y}" class="zn md" pointer-events="none">${z}<tspan class="zs" dx="5">${ma}</tspan></text>`;
-    return `<g class="zl" pointer-events="none"><text x="${x}" y="${y}" class="zn">${z}</text><text x="${x}" y="${y + 17}" class="zs">${ma}</text>${st.a ? `<text x="${x}" y="${y + 31}" class="zp">${Math.round(st.m / st.a * 100)}%</text>` : ""}</g>` };
+    // 2: narrow paint zones and the rim boxes: letter and made/att on one line, % under it
+    if (size === 2) return `<g pointer-events="none"><text x="${x}" y="${y}" class="zn md">${z}<tspan class="zs" dx="4">${ma}</tspan></text>${st.a ? `<text x="${x}" y="${y + 13}" class="zp">${Math.round(st.m / st.a * 100)}% · ${pp}</text>` : ""}</g>`;
+    // 3: rim boxes, whose numbers sit just outside the small box
+    if (size === 3) return `<g pointer-events="none"><text x="${x}" y="${y}" class="zs rim"><tspan class="rl">${z}</tspan> ${ma}</text>${st.a ? `<text x="${x}" y="${y + 12}" class="zp rim">${Math.round(st.m / st.a * 100)}% · ${pp}</text>` : ""}</g>`;
+    return `<g class="zl" pointer-events="none"><text x="${x}" y="${y}" class="zn">${z}</text><text x="${x}" y="${y + 17}" class="zs">${ma}</text>${st.a ? `<text x="${x}" y="${y + 31}" class="zp">${Math.round(st.m / st.a * 100)}%</text><text x="${x}" y="${y + 44}" class="zp pps">${pp} PPS</text>` : ""}</g>` };
   const svg = `<svg class="zchart" viewBox="0 0 400 440" role="img" aria-label="Shot chart by zone">
     <defs><clipPath id="zc-t"><polygon points="${top}"/></clipPath><clipPath id="zc-m"><polygon points="${mid}"/></clipPath><clipPath id="zc-b"><polygon points="${bot}"/></clipPath></defs>
     ${reg("Z", "t", court)}${reg("Y", "m", court)}${reg("X", "b", court)}
@@ -1773,7 +1781,7 @@ function shotChartSection() {
     <path class="zr" data-zclick="R" d="M20,196 H56 V220 H20 Z" fill="${fill(Z.R)}"><title>Zone R · right of the rim · ${Z.R.m} of ${Z.R.a}</title></path>
     <path class="zr" data-zclick="L" d="M20,220 H56 V244 H20 Z" fill="${fill(Z.L)}"><title>Zone L · left of the rim · ${Z.L.m} of ${Z.L.a}</title></path>
     <g class="zlines" pointer-events="none"><path d="${arc}"/><path d="${lane}"/><path d="M20,196 H56 V244 H20 Z"/><line x1="44" y1="220" x2="400" y2="57"/><line x1="44" y1="220" x2="400" y2="383"/><circle cx="184" cy="220" r="44" stroke-dasharray="4 4"/><line x1="20" y1="0" x2="20" y2="440" class="base"/><line x1="32" y1="202" x2="32" y2="238" class="base"/><circle cx="44" cy="220" r="7"/></g>
-    ${lab("Z", 290, 60)}${lab("Y", 330, 206)}${lab("X", 290, 370)}${lab("C", 130, 80)}${lab("B", 212, 206)}${lab("A", 130, 350)}${lab("3", 118, 180, 2)}${lab("2", 150, 226, 2)}${lab("1", 118, 278, 2)}${lab("R", 38, 213, 1)}${lab("L", 38, 238, 1)}
+    ${lab("Z", 290, 60)}${lab("Y", 330, 206)}${lab("X", 290, 370)}${lab("C", 130, 80)}${lab("B", 212, 206)}${lab("A", 130, 350)}${lab("3", 106, 172, 2)}${lab("2", 150, 204)}${lab("1", 106, 262, 2)}${lab("R", 38, 213, 1)}${lab("L", 38, 238, 1)}${lab("R", 42, 174, 3)}${lab("L", 42, 262, 3)}
   </svg>`;
   const f = zs => xf(it => isShot(it) && zs.includes(it.zone) && who(it));
   const fm = zs => xf(it => isShot(it) && zs.includes(it.zone) && who(it) && isMake(it));
@@ -1790,7 +1798,7 @@ function shotChartSection() {
   return `<section class="tsec" id="shotChart"><div class="row between"><h3>Shot chart${chartWho ? " · " + esc(chartWho) : ""}${sqFilter !== "All" ? " · " + esc(sqFilter) : ""}</h3>
       <div class="row"><select id="chartWho" title="Show one player"><option value="">All players</option>${players.map(n => `<option ${n === chartWho ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><button class="btn ghost" data-act="copy-table" data-t="zones" style="min-height:32px">Copy</button></div></div>
     ${zoned ? "" : `<div class="banner">No shots have a zone yet. Add one to a call (“Lamine catch and shoot 3 make zone Z”) or pick it under the shot in the play-by-play.</div>`}
-    <div class="zwrap"><div class="zcourt">${svg}<div class="zkey"><span><i style="background:var(--zc-hot)"></i>1.2+ pts / shot</span><span><i style="background:var(--zc-mid)"></i>0.9–1.2</span><span><i style="background:var(--zc-cold)"></i>under 0.9</span><span><i style="background:var(--zc-none)"></i>no shots</span></div></div>
+    <div class="zwrap"><div class="zcourt">${svg}<div class="zkey"><span><i style="background:var(--zc-hot)"></i>1.2+ pts / shot</span><span><i style="background:var(--zc-mid)"></i>0.9–1.2</span><span><i style="background:var(--zc-cold)"></i>under 0.9</span><span><i style="background:var(--zc-none)"></i>no shots</span><span>Each zone: made/att, FG% and PPS (points per shot); paint and rim zones show “FG% · PPS”</span></div></div>
       <div class="zside">${t}${none ? `<div class="small">${none} shot${none === 1 ? "" : "s"} without a zone ${none === 1 ? "is" : "are"} left out of the chart.</div>` : ""}</div></div>
     <div><h4 class="zh4">By player</h4>${pt}</div>
     <div class="small">Zones from Dean Oliver, <i>Basketball on Paper</i>. R and L are either side of the rim; 1, 2 and 3 are the paint; A, B and C are mid-range inside the arc; X, Y and Z are threes. Click a zone or any number to list and replay those shots.</div></section>`;
